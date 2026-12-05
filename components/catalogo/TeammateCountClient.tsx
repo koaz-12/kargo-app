@@ -1,10 +1,30 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Check, Copy, Download, Minus, Package, Plus, Printer, Search, Share2 } from 'lucide-react';
+import {
+    ArrowLeft,
+    Check,
+    Copy,
+    Download,
+    Link2,
+    Minus,
+    Package,
+    Plus,
+    Printer,
+    RotateCcw,
+    Search,
+    Share2,
+    Trash2,
+    User,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { getPublicUrl } from '@/utils/imageUrl';
+import {
+    ConteoExtraItem,
+    encodeConteoPayload,
+    getConteoItemKey,
+} from '@/utils/conteoShare';
 
 export interface ConteoProductItem {
     id: string;
@@ -23,14 +43,63 @@ interface GroupedItem {
     status: string;
 }
 
+const STORAGE_KEY = 'kargo_conteo_draft_v1';
+
 export default function TeammateCountClient({ products }: { products: ConteoProductItem[] }) {
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<'RECEIVED' | 'ORDERED' | 'ACTIVE'>('RECEIVED');
+    const [countFilter, setCountFilter] = useState<'ALL' | 'COUNTED' | 'UNCOUNTED'>('ALL');
     const [showSystemQty, setShowSystemQty] = useState(true);
+    const [teammateName, setTeammateName] = useState('');
     const [counts, setCounts] = useState<Record<string, number>>({});
+    const [extraItems, setExtraItems] = useState<ConteoExtraItem[]>([]);
+    const [draftLoaded, setDraftLoaded] = useState(false);
+
+    // Quick add extra item form
+    const [showExtraForm, setShowExtraForm] = useState(false);
+    const [extraName, setExtraName] = useState('');
+    const [extraVariant, setExtraVariant] = useState('');
+    const [extraQty, setExtraQty] = useState('1');
+
     const [copied, setCopied] = useState(false);
 
-    const groupedItems = useMemo(() => {
+    // Load draft & ?ciego=1 on mount
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('ciego') === '1') {
+            setShowSystemQty(false);
+        }
+
+        try {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed.teammateName) setTeammateName(parsed.teammateName);
+                if (parsed.counts && typeof parsed.counts === 'object') setCounts(parsed.counts);
+                if (Array.isArray(parsed.extraItems)) setExtraItems(parsed.extraItems);
+            }
+        } catch {
+            // ignore corrupted draft
+        } finally {
+            setDraftLoaded(true);
+        }
+    }, []);
+
+    // Auto-save draft to localStorage
+    useEffect(() => {
+        if (!draftLoaded || typeof window === 'undefined') return;
+        try {
+            window.localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify({ teammateName, counts, extraItems })
+            );
+        } catch {
+            // ignore storage quota issues
+        }
+    }, [teammateName, counts, extraItems, draftLoaded]);
+
+    const groupedAll = useMemo(() => {
         const filtered = products.filter((p) => {
             if (statusFilter === 'RECEIVED') return p.status === 'RECEIVED';
             if (statusFilter === 'ORDERED') return p.status === 'ORDERED';
@@ -41,7 +110,7 @@ export default function TeammateCountClient({ products }: { products: ConteoProd
         for (const p of filtered) {
             const name = (p.name || 'Sin nombre').trim();
             const variant = (p.sku || '').trim();
-            const key = `${name.toLowerCase()}__${variant.toLowerCase()}`;
+            const key = getConteoItemKey(name, variant);
             const resolvedImg = getPublicUrl(p.image_url);
 
             const existing = map.get(key);
@@ -62,17 +131,33 @@ export default function TeammateCountClient({ products }: { products: ConteoProd
             }
         }
 
+        return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    }, [products, statusFilter]);
+
+    const groupedItems = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return Array.from(map.values())
-            .filter((item) => {
-                if (!q) return true;
-                return (
-                    item.name.toLowerCase().includes(q) ||
-                    item.variant.toLowerCase().includes(q)
-                );
-            })
-            .sort((a, b) => a.name.localeCompare(b.name, 'es'));
-    }, [products, statusFilter, search]);
+        return groupedAll.filter((item) => {
+            const qty = counts[item.key] || 0;
+            if (countFilter === 'COUNTED' && qty <= 0) return false;
+            if (countFilter === 'UNCOUNTED' && qty > 0) return false;
+            if (!q) return true;
+            return (
+                item.name.toLowerCase().includes(q) ||
+                item.variant.toLowerCase().includes(q)
+            );
+        });
+    }, [groupedAll, counts, countFilter, search]);
+
+    const countedModelCount = useMemo(
+        () => groupedAll.filter((item) => (counts[item.key] || 0) > 0).length,
+        [groupedAll, counts]
+    );
+
+    const totalCounted = useMemo(() => {
+        const base = groupedAll.reduce((sum, item) => sum + (counts[item.key] || 0), 0);
+        const extra = extraItems.reduce((sum, item) => sum + (item.qty || 0), 0);
+        return base + extra;
+    }, [groupedAll, counts, extraItems]);
 
     const setCount = (key: string, value: number) => {
         setCounts((prev) => ({
@@ -81,9 +166,49 @@ export default function TeammateCountClient({ products }: { products: ConteoProd
         }));
     };
 
+    const handleAddExtra = (e: React.FormEvent) => {
+        e.preventDefault();
+        const trimmedName = extraName.trim();
+        const qtyNum = Math.max(1, parseInt(extraQty || '1', 10) || 1);
+        if (!trimmedName) {
+            toast.error('Escribe el nombre del artículo');
+            return;
+        }
+        setExtraItems((prev) => [
+            ...prev,
+            { name: trimmedName, variant: extraVariant.trim(), qty: qtyNum },
+        ]);
+        setExtraName('');
+        setExtraVariant('');
+        setExtraQty('1');
+        setShowExtraForm(false);
+        toast.success('Artículo extra agregado');
+    };
+
+    const handleResetDraft = () => {
+        if (!window.confirm('¿Reiniciar todos los contadores y limpiar el borrador?')) return;
+        setCounts({});
+        setExtraItems([]);
+        if (typeof window !== 'undefined') {
+            window.localStorage.removeItem(STORAGE_KEY);
+        }
+        toast.success('Conteo reiniciado');
+    };
+
+    const handleCopyShareLink = async () => {
+        if (typeof window === 'undefined') return;
+        const shareUrl = `${window.location.origin}/catalogo/conteo?ciego=1`;
+        try {
+            await navigator.clipboard.writeText(shareUrl);
+            toast.success('Enlace para compañero copiado (modo conteo ciego)');
+        } catch {
+            toast.error('No se pudo copiar el enlace');
+        }
+    };
+
     const buildSummaryText = () => {
-        const selected = groupedItems.filter((item) => (counts[item.key] || 0) > 0);
-        const target = selected.length > 0 ? selected : groupedItems;
+        const selected = groupedAll.filter((item) => (counts[item.key] || 0) > 0);
+        const target = selected.length > 0 ? selected : groupedAll;
         const lines = target.map((item) => {
             const qty = counts[item.key] || 0;
             const variantPart = item.variant ? ` [${item.variant}]` : '';
@@ -91,18 +216,44 @@ export default function TeammateCountClient({ products }: { products: ConteoProd
                 ? `- ${item.name}${variantPart}: ${qty}`
                 : `- ${item.name}${variantPart} (Sistema: ${item.systemQty})`;
         });
-        const totalUnits = selected.reduce((sum, item) => sum + (counts[item.key] || 0), 0);
-        const header = selected.length > 0
-            ? `Inventario físico (${totalUnits} uds):`
+
+        if (extraItems.length > 0) {
+            lines.push('');
+            lines.push('Artículos adicionales:');
+            extraItems.forEach((ex) => {
+                const variantPart = ex.variant ? ` [${ex.variant}]` : '';
+                lines.push(`- ${ex.name}${variantPart}: ${ex.qty}`);
+            });
+        }
+
+        const whoLabel = teammateName.trim() ? ` de ${teammateName.trim()}` : '';
+        const header = selected.length > 0 || extraItems.length > 0
+            ? `Inventario físico${whoLabel} (${totalCounted} uds):`
             : `Listado de artículos (${target.length} modelos):`;
-        return `${header}\n${lines.join('\n')}`;
+
+        let cuadreLink = '';
+        if (typeof window !== 'undefined' && (selected.length > 0 || extraItems.length > 0)) {
+            const compactCounts: Record<string, number> = {};
+            selected.forEach((item) => {
+                compactCounts[item.key] = counts[item.key] || 0;
+            });
+            const encoded = encodeConteoPayload({
+                who: teammateName.trim() || undefined,
+                counts: compactCounts,
+                extras: extraItems.length > 0 ? extraItems : undefined,
+                ts: new Date().toISOString(),
+            });
+            cuadreLink = `\n\nCuadre automático:\n${window.location.origin}/inventory/cuadre?data=${encoded}`;
+        }
+
+        return `${header}\n${lines.join('\n')}${cuadreLink}`;
     };
 
     const handleCopy = async () => {
         try {
             await navigator.clipboard.writeText(buildSummaryText());
             setCopied(true);
-            toast.success('Resumen copiado al portapapeles');
+            toast.success('Resumen y enlace de cuadre copiados');
             setTimeout(() => setCopied(false), 2000);
         } catch {
             toast.error('No se pudo copiar');
@@ -122,7 +273,7 @@ export default function TeammateCountClient({ products }: { products: ConteoProd
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;');
 
-        const cardsHtml = groupedItems
+        const cardsHtml = groupedAll
             .map((item, idx) => {
                 const imgHtml = item.imageUrl
                     ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.name)}" class="thumb" />`
@@ -175,7 +326,7 @@ export default function TeammateCountClient({ products }: { products: ConteoProd
 </head>
 <body>
 <div class="wrap">
-  <h1>Lista de Artículos (${groupedItems.length})</h1>
+  <h1>Lista de Artículos (${groupedAll.length})</h1>
   <p class="sub">Marca la cantidad que tienes de cada artículo y envíala por WhatsApp.</p>
   <input class="search" type="search" placeholder="Buscar artículo o variante..." oninput="filtrar(this.value)" />
   <div id="list">${cardsHtml}</div>
@@ -204,11 +355,6 @@ function enviarWA(){window.open('https://wa.me/?text='+encodeURIComponent(resume
         toast.success('Archivo HTML descargado para compartir');
     };
 
-    const totalCounted = useMemo(
-        () => groupedItems.reduce((sum, item) => sum + (counts[item.key] || 0), 0),
-        [groupedItems, counts]
-    );
-
     return (
         <main className="min-h-screen bg-slate-50 pb-24 max-w-md mx-auto">
             <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xl border-b border-slate-200 px-4 pt-4 pb-3">
@@ -223,76 +369,115 @@ function enviarWA(){window.open('https://wa.me/?text='+encodeURIComponent(resume
                         <div>
                             <h1 className="text-base font-black text-slate-800 leading-tight">Lista para Compañero</h1>
                             <p className="text-[11px] text-slate-500 font-semibold">
-                                {groupedItems.length} modelos · Foto, nombre y variante
+                                {groupedAll.length} modelos · Guardado automático
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 print:hidden">
+                    <div className="flex items-center gap-1 print:hidden">
+                        <button
+                            onClick={handleCopyShareLink}
+                            className="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors"
+                            title="Copiar enlace para compañero (modo ciego)"
+                        >
+                            <Link2 size={16} />
+                        </button>
                         <button
                             onClick={handleDownloadHTML}
                             className="p-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors"
-                            title="Descargar HTML interactivo para enviar por WhatsApp"
+                            title="Descargar HTML interactivo"
                         >
                             <Download size={16} />
                         </button>
                         <button
                             onClick={() => window.print()}
                             className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
-                            title="Imprimir o guardar como PDF"
+                            title="Imprimir o PDF"
                         >
                             <Printer size={16} />
                         </button>
+                        <button
+                            onClick={handleResetDraft}
+                            className="p-2 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-500 hover:text-red-600 transition-colors"
+                            title="Reiniciar conteo"
+                        >
+                            <RotateCcw size={16} />
+                        </button>
                     </div>
                 </div>
 
-                <div className="relative mb-2.5 print:hidden">
-                    <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                        type="search"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Buscar artículo o variante/SKU..."
-                        className="w-full pl-9 pr-3 py-2 text-xs font-medium bg-slate-100 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
+                {/* Teammate Name + Search */}
+                <div className="grid grid-cols-5 gap-2 mb-2.5 print:hidden">
+                    <div className="relative col-span-2">
+                        <User size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="text"
+                            value={teammateName}
+                            onChange={(e) => setTeammateName(e.target.value)}
+                            placeholder="Tu nombre"
+                            className="w-full pl-8 pr-2 py-2 text-xs font-semibold bg-slate-100 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                    </div>
+                    <div className="relative col-span-3">
+                        <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="search"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Buscar artículo o SKU..."
+                            className="w-full pl-8 pr-2.5 py-2 text-xs font-medium bg-slate-100 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                    </div>
                 </div>
 
+                {/* Filters row */}
                 <div className="flex items-center justify-between gap-2 print:hidden">
-                    <div className="flex bg-slate-100 p-0.5 rounded-lg text-[11px] font-bold">
+                    <div className="flex bg-slate-100 p-0.5 rounded-lg text-[10px] font-bold">
                         <button
-                            onClick={() => setStatusFilter('RECEIVED')}
-                            className={`px-2.5 py-1 rounded-md transition-colors ${statusFilter === 'RECEIVED' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
+                            onClick={() => setCountFilter('ALL')}
+                            className={`px-2 py-1 rounded-md transition-colors ${countFilter === 'ALL' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
                         >
-                            En Stock
+                            Todos ({groupedAll.length})
                         </button>
                         <button
-                            onClick={() => setStatusFilter('ORDERED')}
-                            className={`px-2.5 py-1 rounded-md transition-colors ${statusFilter === 'ORDERED' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
+                            onClick={() => setCountFilter('COUNTED')}
+                            className={`px-2 py-1 rounded-md transition-colors ${countFilter === 'COUNTED' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}
                         >
-                            Por Recibir
+                            Contados ({countedModelCount})
                         </button>
                         <button
-                            onClick={() => setStatusFilter('ACTIVE')}
-                            className={`px-2.5 py-1 rounded-md transition-colors ${statusFilter === 'ACTIVE' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
+                            onClick={() => setCountFilter('UNCOUNTED')}
+                            className={`px-2 py-1 rounded-md transition-colors ${countFilter === 'UNCOUNTED' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500'}`}
                         >
-                            Todos
+                            Sin contar
                         </button>
                     </div>
 
-                    <button
-                        onClick={() => setShowSystemQty((v) => !v)}
-                        className="text-[11px] font-bold text-slate-500 hover:text-slate-700 px-2 py-1 rounded-lg bg-slate-100"
-                    >
-                        {showSystemQty ? 'Ocultar cant.' : 'Ver cant.'}
-                    </button>
+                    <div className="flex items-center gap-1">
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value as 'RECEIVED' | 'ORDERED' | 'ACTIVE')}
+                            className="text-[10px] font-bold text-slate-600 bg-slate-100 rounded-lg px-2 py-1 border-none focus:outline-none"
+                        >
+                            <option value="RECEIVED">En Stock</option>
+                            <option value="ORDERED">Por Recibir</option>
+                            <option value="ACTIVE">Todos</option>
+                        </select>
+                        <button
+                            onClick={() => setShowSystemQty((v) => !v)}
+                            className="text-[10px] font-bold text-slate-500 hover:text-slate-700 px-2 py-1 rounded-lg bg-slate-100"
+                        >
+                            {showSystemQty ? 'Ocultar' : 'Ver sist.'}
+                        </button>
+                    </div>
                 </div>
             </header>
 
             <div className="p-4 space-y-2.5">
                 {groupedItems.length === 0 ? (
-                    <div className="py-16 text-center bg-white rounded-2xl border border-dashed border-slate-200">
+                    <div className="py-14 text-center bg-white rounded-2xl border border-dashed border-slate-200">
                         <Package size={36} className="mx-auto text-slate-300 mb-2" />
-                        <p className="text-sm font-bold text-slate-600">No hay artículos para mostrar</p>
+                        <p className="text-sm font-bold text-slate-600">No hay artículos en esta vista</p>
                     </div>
                 ) : (
                     groupedItems.map((item) => {
@@ -363,6 +548,96 @@ function enviarWA(){window.open('https://wa.me/?text='+encodeURIComponent(resume
                         );
                     })
                 )}
+
+                {/* Extra non-listed items */}
+                <div className="pt-2 print:hidden">
+                    {extraItems.length > 0 && (
+                        <div className="space-y-2 mb-2.5">
+                            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-1">
+                                Artículos adicionales ({extraItems.length})
+                            </p>
+                            {extraItems.map((ex, idx) => (
+                                <div
+                                    key={`${ex.name}-${idx}`}
+                                    className="bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 flex items-center justify-between gap-2"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-bold text-slate-800 truncate">{ex.name}</p>
+                                        {ex.variant && (
+                                            <span className="text-[10px] font-semibold text-amber-700">{ex.variant}</span>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <span className="text-xs font-black text-amber-800 bg-amber-100 px-2 py-0.5 rounded-md">
+                                            {ex.qty} uds
+                                        </span>
+                                        <button
+                                            onClick={() => setExtraItems((prev) => prev.filter((_, i) => i !== idx))}
+                                            className="p-1 text-slate-400 hover:text-red-500"
+                                            aria-label="Quitar"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {!showExtraForm ? (
+                        <button
+                            onClick={() => setShowExtraForm(true)}
+                            className="w-full py-2.5 rounded-xl border border-dashed border-slate-300 text-xs font-bold text-slate-600 hover:bg-white hover:border-indigo-300 hover:text-indigo-600 transition-colors flex items-center justify-center gap-1.5"
+                        >
+                            <Plus size={14} />
+                            Agregar artículo que no está en la lista
+                        </button>
+                    ) : (
+                        <form onSubmit={handleAddExtra} className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2 shadow-sm">
+                            <p className="text-xs font-bold text-slate-700">Artículo adicional</p>
+                            <input
+                                type="text"
+                                value={extraName}
+                                onChange={(e) => setExtraName(e.target.value)}
+                                placeholder="Nombre del producto"
+                                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                autoFocus
+                            />
+                            <div className="grid grid-cols-3 gap-2">
+                                <input
+                                    type="text"
+                                    value={extraVariant}
+                                    onChange={(e) => setExtraVariant(e.target.value)}
+                                    placeholder="Color / variante"
+                                    className="col-span-2 px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                                <input
+                                    type="number"
+                                    min={1}
+                                    value={extraQty}
+                                    onChange={(e) => setExtraQty(e.target.value)}
+                                    placeholder="Cant."
+                                    className="px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl text-center focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                            </div>
+                            <div className="flex justify-end gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowExtraForm(false)}
+                                    className="px-3 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-100 rounded-lg"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="px-3 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg"
+                                >
+                                    Agregar
+                                </button>
+                            </div>
+                        </form>
+                    )}
+                </div>
             </div>
 
             <div className="fixed bottom-3 left-0 right-0 max-w-md mx-auto px-4 z-30 print:hidden">
