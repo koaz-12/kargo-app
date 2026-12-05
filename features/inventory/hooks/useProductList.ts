@@ -5,6 +5,7 @@ import { Product } from '../../../types';
 import { supabase } from '../../../lib/supabaseClient';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
+import { getProductBreakEvenPriceDOP } from '../../../utils/productCost';
 
 export function useProductList() {
     const [searchTerm, setSearchTerm] = useState('');
@@ -129,26 +130,91 @@ export function useProductList() {
     // ==========================================
     // MASS ACTIONS
     // ==========================================
-    const handleMassUpdateStatus = async (productIds: string[], newStatus: 'ORDERED' | 'RECEIVED' | 'SOLD') => {
+    const handleMassUpdateStatus = async (
+        productIds: string[],
+        newStatus: 'ORDERED' | 'RECEIVED' | 'SOLD',
+        soldPriceOptions?: { mode: 'break_even' | 'fixed' | 'keep'; fixedPrice?: number }
+    ) => {
         if (!productIds.length) return;
         setIsMassActing(true);
         try {
-            const updatePayload: any = { status: newStatus };
-            if (newStatus === 'SOLD') {
-                updatePayload.sold_at = new Date().toISOString();
+            const nowIso = new Date().toISOString();
+
+            if (newStatus === 'SOLD' && soldPriceOptions?.mode === 'break_even') {
+                const selectedProducts = products.filter(p => productIds.includes(p.id));
+                const updates = selectedProducts.map(p => {
+                    const hasValidPrice = typeof p.sale_price === 'number' && p.sale_price > 0;
+                    const salePrice = hasValidPrice ? p.sale_price : getProductBreakEvenPriceDOP(p);
+                    return supabase
+                        .from('products')
+                        .update({ status: 'SOLD', sold_at: nowIso, sale_price: salePrice })
+                        .eq('id', p.id);
+                });
+                const results = await Promise.all(updates);
+                const firstError = results.find(r => r.error)?.error;
+                if (firstError) throw firstError;
+            } else {
+                const updatePayload: Record<string, unknown> = { status: newStatus };
+                if (newStatus === 'SOLD') {
+                    updatePayload.sold_at = nowIso;
+                    if (soldPriceOptions?.mode === 'fixed' && typeof soldPriceOptions.fixedPrice === 'number' && soldPriceOptions.fixedPrice >= 0) {
+                        updatePayload.sale_price = soldPriceOptions.fixedPrice;
+                    }
+                }
+
+                const { error } = await supabase
+                    .from('products')
+                    .update(updatePayload)
+                    .in('id', productIds);
+
+                if (error) throw error;
             }
 
-            const { error } = await supabase
-                .from('products')
-                .update(updatePayload)
-                .in('id', productIds);
-
-            if (error) throw error;
             toast.success(`✅ ${productIds.length} productos marcados como ${newStatus}`);
             queryClient.invalidateQueries({ queryKey: ['products'] });
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Error mass updating status:', error);
             toast.error('❌ Error al actualizar productos masivamente');
+        } finally {
+            setIsMassActing(false);
+        }
+    };
+
+    const handleRegularizeZeroPriceSold = async () => {
+        setIsMassActing(true);
+        try {
+            const { data: soldProducts, error: fetchError } = await supabase
+                .from('products')
+                .select('*, financial_adjustments(*)')
+                .eq('status', 'SOLD')
+                .or('sale_price.is.null,sale_price.lte.0');
+
+            if (fetchError) throw fetchError;
+            if (!soldProducts || soldProducts.length === 0) {
+                toast.info('No hay productos vendidos sin precio de venta.');
+                return 0;
+            }
+
+            const updates = soldProducts.map((raw) => {
+                const p = raw as Product;
+                const breakEvenPrice = getProductBreakEvenPriceDOP(p);
+                return supabase
+                    .from('products')
+                    .update({ sale_price: breakEvenPrice })
+                    .eq('id', p.id);
+            });
+
+            const results = await Promise.all(updates);
+            const firstError = results.find(r => r.error)?.error;
+            if (firstError) throw firstError;
+
+            toast.success(`✅ ${soldProducts.length} vendidos regularizados al costo total (RD$ 0 beneficio)`);
+            queryClient.invalidateQueries({ queryKey: ['products'] });
+            return soldProducts.length;
+        } catch (error: unknown) {
+            console.error('Error regularizing zero-price sold products:', error);
+            toast.error('❌ Error al regularizar productos vendidos');
+            return 0;
         } finally {
             setIsMassActing(false);
         }
@@ -224,10 +290,10 @@ export function useProductList() {
         statusFilter, setStatusFilter: handleSetStatusFilter,
         sortOption, setSortOption: handleSetSortOption,
         handleDelete,
-        itemsPerPage: ITEMS_PER_PAGE,
         handleMassUpdateStatus,
         handleMassGenerateSKU,
         handleMassDelete,
+        handleRegularizeZeroPriceSold,
         isMassActing,
         // Advanced filters
         selectedPlatforms,

@@ -23,10 +23,10 @@ export default function FinancialProjections({ products, monthlyGoal = 50000 }: 
                 // If they set a sale_price, use that profit, otherwise assume a 30% margin or their expected_margin
                 if (p.sale_price && p.sale_price > 0) {
                     expected += p.gross_profit || 0;
-                } else {
                     const expectedMargin = p.expected_margin || 30; // Default 30%
-                    const projectedPrice = p.net_cost * (1 + (expectedMargin / 100));
-                    const projectedProfit = projectedPrice - p.net_cost;
+                    const cost = p.net_cost ?? (p.buy_price * (p.exchange_rate || 58) + (p.shipping_cost || 0));
+                    const projectedPrice = cost * (1 + (expectedMargin / 100));
+                    const projectedProfit = projectedPrice - cost;
                     expected += projectedProfit;
                 }
             }

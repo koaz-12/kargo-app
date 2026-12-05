@@ -11,6 +11,7 @@ import PricingCard from '../../features/calculator/components/PricingCard';
 import { ValidationErrors } from '../ui/ValidationErrors';
 import BatchImportModal from '../../features/calculator/components/BatchImportModal';
 import { Bot } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface ProductFormProps {
     editingId?: string | null;

@@ -15,7 +15,7 @@ interface MarketplaceGroupAccordionProps {
     onEdit: (listing: MarketplaceListing) => void;
     onDelete: (id: string) => void;
     onDuplicate: (listing: MarketplaceListing) => void;
-    onQuickSale: (skuGroupKey: string, title: string) => void;
+    onQuickSale: (skuGroupKey: string, title: string, suggestedPrice?: number) => void;
 }
 
 export default function MarketplaceGroupAccordion({
@@ -56,7 +56,7 @@ export default function MarketplaceGroupAccordion({
                         <div className="w-10 h-10 rounded-xl bg-slate-100 shrink-0 overflow-hidden border border-slate-200">
                             {product ? (
                                 <SmartImage 
-                                    src={product.images && product.images.length > 0 ? product.images[0].storage_path : product.image_url} 
+                                    src={product.images && product.images.length > 0 ? (typeof product.images[0] === 'string' ? product.images[0] : (product.images[0] as any).storage_path) : product.image_url} 
                                     className="w-full h-full"
                                 />
                             ) : (
@@ -94,7 +94,7 @@ export default function MarketplaceGroupAccordion({
                             <button 
                                 onClick={(e) => {
                                     e.stopPropagation();
-                                    onQuickSale(sku, title);
+                                    onQuickSale(sku, title, Math.round(avgPrice));
                                 }}
                                 className="w-8 h-8 flex items-center justify-center bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 transition-colors"
                                 title="Registrar venta rápida de este producto/combo"

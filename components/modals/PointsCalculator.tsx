@@ -575,7 +575,7 @@ export const PointsCalculator: React.FC<PointsCalculatorProps> = ({ onClose }) =
                         </div>
                         <div className="text-right">
                             <div className="text-[10px] text-slate-400 font-bold uppercase">Ganancia Neta</div>
-                            <div className={`text-2xl font-black leading-none ${parseFloat(result.financial.gananciaNetaRD) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                            <div className={`text-2xl font-black leading-none ${result.financial.gananciaNetaRD >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                                 RD${result.financial.gananciaNetaRD.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                             </div>
                         </div>

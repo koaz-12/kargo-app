@@ -8,7 +8,7 @@ import MarketplaceFormModal from '../../components/marketplace/MarketplaceFormMo
 import BatchImportModal from '../../components/marketplace/BatchImportModal';
 import PosModal from '../../components/marketplace/PosModal';
 import { MarketplaceListing } from '../../types';
-import { Store, Plus, Loader2, ArrowLeft, Sparkles, Search, ArrowUpDown, ChevronDown, ChevronUp } from 'lucide-react';
+import { Store, Plus, Loader2, ArrowLeft, Sparkles, Search, ArrowUpDown, ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 
 export default function MarketplacePage() {
@@ -25,13 +25,13 @@ export default function MarketplacePage() {
 
     // POS State
     const [isPosOpen, setIsPosOpen] = useState(false);
-    const [posData, setPosData] = useState<{skus: string[], title: string}>({ skus: [], title: '' });
+    const [posData, setPosData] = useState<{skus: string[], title: string, suggestedPrice?: number}>({ skus: [], title: '' });
 
     // Track expanded accordions by SKU (or 'UNLINKED' for others)
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
     const handleOpenCreate = (preselectedSku?: string) => {
-        setEditingListing(preselectedSku ? { sku: preselectedSku } as MarketplaceListing : undefined);
+        setEditingListing(preselectedSku ? { skus: [preselectedSku] } as MarketplaceListing : undefined);
         setIsDuplicating(false);
         setIsModalOpen(true);
     };
@@ -42,8 +42,16 @@ export default function MarketplacePage() {
         setIsModalOpen(true);
     };
 
-    const handleDuplicate = (listing: MarketplaceListing) => {
+    const handleDuplicate = async (listing: MarketplaceListing) => {
         const targetGroupId = listing.group_id || listing.id;
+        // If the original didn't have a group_id, assign it so both share the same group
+        if (!listing.group_id && listing.id) {
+            try {
+                await updateListing({ id: listing.id, updates: { group_id: targetGroupId } });
+            } catch (err) {
+                console.error("Error setting group_id on original:", err);
+            }
+        }
         setEditingListing({ 
             ...listing, 
             group_id: targetGroupId,
@@ -75,10 +83,11 @@ export default function MarketplacePage() {
         setExpandedGroups(newExpanded);
     };
 
-    const handleQuickSale = (skuGroupKey: string, title: string) => {
+    const handleQuickSale = (skuGroupKey: string, title: string, suggestedPrice?: number) => {
         setPosData({ 
             skus: skuGroupKey ? skuGroupKey.split(' + ') : [], 
-            title 
+            title,
+            suggestedPrice
         });
         setIsPosOpen(true);
     };
@@ -192,18 +201,31 @@ export default function MarketplacePage() {
     };
 
     return (
-        <main className="min-h-screen bg-slate-50/50 pb-28 max-w-md mx-auto relative">
-            <header className="sticky top-0 z-20 pt-6 pb-4 pl-4 pr-16 bg-slate-50/80 backdrop-blur-xl mb-2 border-b border-slate-200/50 flex items-center gap-3">
-                <Link href="/" className="p-2 -ml-2 rounded-full hover:bg-slate-200/50 text-slate-500 transition-colors">
-                    <ArrowLeft size={20} />
-                </Link>
-                <div className="flex-1">
-                    <h1 className="text-xl font-black text-slate-800 leading-tight flex items-center gap-2">
-                        <Store size={22} className="text-blue-600" />
-                        Marketplace FB
-                    </h1>
-                    <p className="text-[11px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">Plantillas de Publicación</p>
+        <main className="min-h-screen bg-slate-50/50 pb-28 max-w-3xl mx-auto relative px-2 sm:px-4">
+            <header className="sticky top-0 z-20 pt-6 pb-4 pl-4 pr-20 bg-slate-50/90 backdrop-blur-xl mb-3 border-b border-slate-200/50 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                    <Link href="/" className="p-2 -ml-2 rounded-full hover:bg-slate-200/50 text-slate-500 transition-colors shrink-0">
+                        <ArrowLeft size={20} />
+                    </Link>
+                    <div className="min-w-0">
+                        <h1 className="text-xl font-black text-slate-800 leading-tight flex items-center gap-2 truncate">
+                            <Store size={22} className="text-blue-600 shrink-0" />
+                            Marketplace FB
+                        </h1>
+                        <p className="text-[11px] text-slate-500 font-bold uppercase tracking-widest mt-0.5 truncate">Plantillas de Publicación</p>
+                    </div>
                 </div>
+
+                <a
+                    href="https://www.facebook.com/marketplace/create/item"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-blue-200 active:scale-95 shrink-0"
+                    title="Abrir Facebook Marketplace en una pestaña nueva"
+                >
+                    <ExternalLink size={14} />
+                    <span className="hidden sm:inline">Crear en FB</span>
+                </a>
             </header>
 
             <div className="p-4">
@@ -364,6 +386,7 @@ export default function MarketplacePage() {
                     onClose={() => setIsPosOpen(false)}
                     skus={posData.skus}
                     title={posData.title}
+                    suggestedPrice={posData.suggestedPrice}
                 />
             )}
         </main>

@@ -98,7 +98,7 @@ export default function ActivityTimeline({ logs, loading }: ActivityTimelineProp
                             <div className="flex-1 pt-0.5">
                                 <p className="text-sm text-slate-700 leading-tight">
                                     <span className="font-bold">{getActionText(log.action)}</span>{' '}
-                                    <span className="font-medium">"{log.entity_name}"</span>
+                                    <span className="font-medium">&quot;{log.entity_name}&quot;</span>
                                 </p>
                                 <p className="text-[10px] text-slate-400 font-medium mt-1">
                                     {timeAgo(log.created_at)}

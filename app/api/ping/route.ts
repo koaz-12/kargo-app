@@ -5,7 +5,7 @@ export async function GET() {
     try {
         // Ejecutamos una consulta ultra ligera para "despertar" o "mantener viva" la base de datos de Supabase.
         // Limitamos a 1 solo registro para que no consuma ancho de banda ni recursos.
-        const { data, error } = await supabase.from('platform').select('id').limit(1);
+        const { data, error } = await supabase.from('platforms').select('id').limit(1);
 
         if (error) {
             console.error("Ping Error:", error);

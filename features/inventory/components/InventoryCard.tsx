@@ -9,6 +9,7 @@ import { InventoryItem, AdjustmentType } from '../types';
 import { useRouter } from 'next/navigation';
 import { useAdjustmentTypes } from '../../../hooks/useAdjustmentTypes';
 import { useStorageLocations } from '../../../hooks/useStorageLocations';
+import { getProductBreakEvenPriceDOP } from '../../../utils/productCost';
 
 interface InventoryCardProps {
     product: InventoryItem;
@@ -196,6 +197,11 @@ const InventoryCard = ({ product: initialProduct, refreshList, onDelete, isSelec
             // Set sold_at timestamp when marking as SOLD
             if (newStatus === 'SOLD' && p.status !== 'SOLD') {
                 updatePayload.sold_at = new Date().toISOString();
+                if (!editValues.salePrice || editValues.salePrice <= 0) {
+                    const breakEven = getProductBreakEvenPriceDOP(p);
+                    updatePayload.sale_price = breakEven;
+                    setEditValues(prev => ({ ...prev, salePrice: breakEven }));
+                }
             }
 
             // Update Product

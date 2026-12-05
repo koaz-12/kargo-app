@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Product, FinancialAdjustment, PlatformType, Transaction, Platform } from '../types';
+import { Product, FinancialAdjustment, PlatformType, Transaction, Platform, AdjustmentType } from '../types';
 import { calculateProfit } from '../utils/calculateProfit';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabaseClient'; // Fix lint error
@@ -27,7 +27,9 @@ export const useProfitCalculator = ({ initialProduct, platforms = [] }: UseProfi
     // New Metadata State
     const [productUrl, setProductUrl] = useState<string>(initialProduct?.product_url || '');
     const [imageUrl, setImageUrl] = useState<string>(initialProduct?.image_url || '');
-    const [images, setImages] = useState<string[]>(initialProduct?.images || []);
+    const [images, setImages] = useState<string[]>(
+        initialProduct?.images ? initialProduct.images.map(img => typeof img === 'string' ? img : img.storage_path) : []
+    );
     const [isScraping, setIsScraping] = useState(false);
 
     // Logistics State
@@ -323,7 +325,7 @@ export const useProfitCalculator = ({ initialProduct, platforms = [] }: UseProfi
                 // Initialize currency
                 const isDop = p.exchange_rate === 1;
                 setCurrency(isDop ? 'DOP' : 'USD');
-                if (!isDop && p.exchange_rate > 1) {
+                if (!isDop && p.exchange_rate && p.exchange_rate > 1) {
                     setLastUsdRate(p.exchange_rate);
                 }
 
@@ -332,7 +334,7 @@ export const useProfitCalculator = ({ initialProduct, platforms = [] }: UseProfi
                 setAdjustments(p.adjustments || []);
                 setProductUrl(p.product_url || '');
                 setImageUrl(p.image_url || '');
-                setImages(p.images || []);
+                setImages(p.images ? p.images.map((img: any) => typeof img === 'string' ? img : img.storage_path) : []);
                 setTrackingNumber(p.tracking_number || '');
                 setCourierTracking(p.courier_tracking || '');
             },

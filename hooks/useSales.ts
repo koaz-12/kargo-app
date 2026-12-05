@@ -36,17 +36,19 @@ export function useSales() {
 
             // 2. Fetch exactly ONE available product per SKU
             const productsToSell: Product[] = [];
-            for (const sku of params.skus) {
+            for (const rawSku of params.skus) {
+                const sku = rawSku.trim();
+                const sanitized = sku.replace(/[",()]/g, '');
                 const { data: pData, error: pError } = await supabase
                     .from('products')
                     .select('*')
-                    .or(`sku.eq."${sku}",name.eq."${sku}"`)
+                    .or(`sku.eq."${sanitized}",name.eq."${sanitized}"`)
                     .eq('status', 'RECEIVED')
                     .limit(1)
-                    .single();
+                    .maybeSingle();
 
                 if (pError || !pData) {
-                    throw new Error(`No hay stock disponible para: ${sku}`);
+                    throw new Error(`No hay stock recibido disponible para el SKU/Producto: "${sku}"`);
                 }
                 productsToSell.push(pData as Product);
             }

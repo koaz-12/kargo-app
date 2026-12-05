@@ -2,12 +2,14 @@
 
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Package, AlertTriangle, X, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { Package, AlertTriangle, X, Trash2, ClipboardList, Wrench } from 'lucide-react';
 import { useProductList } from '../../features/inventory/hooks/useProductList';
 import InventoryFilterBar from '../../features/inventory/components/InventoryFilterBar';
 import InventoryCard from '../../features/inventory/components/InventoryCard';
 import { Pagination } from '../ui/Pagination';
 import { CreateOrderModal } from '../modals/CreateOrderModal';
+import { toast } from 'sonner';
 // Inline Modal for guaranteed visibility
 function DeleteModal({ isOpen, onClose, onConfirm }: { isOpen: boolean; onClose: () => void; onConfirm: () => void }) {
     const [mounted, setMounted] = useState(false);
@@ -51,6 +53,129 @@ function DeleteModal({ isOpen, onClose, onConfirm }: { isOpen: boolean; onClose:
     );
 }
 
+function MassSoldModal({
+    isOpen,
+    count,
+    onClose,
+    onConfirm
+}: {
+    isOpen: boolean;
+    count: number;
+    onClose: () => void;
+    onConfirm: (options: { mode: 'break_even' | 'fixed' | 'keep'; fixedPrice?: number }) => void;
+}) {
+    const [mounted, setMounted] = useState(false);
+    const [mode, setMode] = useState<'break_even' | 'fixed' | 'keep'>('break_even');
+    const [fixedPrice, setFixedPrice] = useState('');
+
+    useEffect(() => {
+        setMounted(true);
+        if (isOpen) document.body.style.overflow = 'hidden';
+        else document.body.style.overflow = '';
+        return () => { document.body.style.overflow = ''; };
+    }, [isOpen]);
+
+    if (!mounted || !isOpen) return null;
+
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (mode === 'fixed') {
+            const parsed = parseFloat(fixedPrice);
+            if (isNaN(parsed) || parsed < 0) {
+                toast.error('Ingresa un precio válido en RD$');
+                return;
+            }
+            onConfirm({ mode: 'fixed', fixedPrice: parsed });
+        } else {
+            onConfirm({ mode });
+        }
+        onClose();
+    };
+
+    return createPortal(
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" onClick={onClose} />
+            <form onSubmit={handleSubmit} className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                <div className="bg-emerald-50 p-5 border-b border-emerald-100">
+                    <h3 className="text-base font-black text-slate-800">Marcar {count} como Vendidos</h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                        Elige qué precio de venta asignar para que el Beneficio Bruto no salga negativo.
+                    </p>
+                </div>
+
+                <div className="p-4 space-y-2.5 bg-white">
+                    <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${mode === 'break_even' ? 'border-emerald-500 bg-emerald-50/50' : 'border-slate-200 hover:bg-slate-50'}`}>
+                        <input
+                            type="radio"
+                            name="massSoldMode"
+                            checked={mode === 'break_even'}
+                            onChange={() => setMode('break_even')}
+                            className="mt-0.5 accent-emerald-600"
+                        />
+                        <div>
+                            <span className="text-xs font-bold text-slate-800 block">Al costo total (Beneficio RD$ 0)</span>
+                            <span className="text-[11px] text-slate-500">Asigna la inversión total a los que no tengan precio. Ideal para cuadrar inventario viejo.</span>
+                        </div>
+                    </label>
+
+                    <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${mode === 'fixed' ? 'border-emerald-500 bg-emerald-50/50' : 'border-slate-200 hover:bg-slate-50'}`}>
+                        <input
+                            type="radio"
+                            name="massSoldMode"
+                            checked={mode === 'fixed'}
+                            onChange={() => setMode('fixed')}
+                            className="mt-0.5 accent-emerald-600"
+                        />
+                        <div className="flex-1">
+                            <span className="text-xs font-bold text-slate-800 block">Precio fijo para todos (RD$)</span>
+                            {mode === 'fixed' && (
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    placeholder="Ej: 1500"
+                                    value={fixedPrice}
+                                    onChange={(e) => setFixedPrice(e.target.value)}
+                                    className="mt-2 w-full px-3 py-1.5 text-sm font-bold border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                    autoFocus
+                                />
+                            )}
+                        </div>
+                    </label>
+
+                    <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${mode === 'keep' ? 'border-emerald-500 bg-emerald-50/50' : 'border-slate-200 hover:bg-slate-50'}`}>
+                        <input
+                            type="radio"
+                            name="massSoldMode"
+                            checked={mode === 'keep'}
+                            onChange={() => setMode('keep')}
+                            className="mt-0.5 accent-emerald-600"
+                        />
+                        <div>
+                            <span className="text-xs font-bold text-slate-800 block">Mantener precio actual</span>
+                            <span className="text-[11px] text-slate-500">Solo cambia el estado a Vendido sin tocar precios.</span>
+                        </div>
+                    </label>
+                </div>
+
+                <div className="p-4 pt-2 grid grid-cols-2 gap-3 bg-white">
+                    <button type="button" onClick={onClose} className="py-2.5 px-4 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-50 border border-slate-200 transition-colors">
+                        Cancelar
+                    </button>
+                    <button type="submit" className="py-2.5 px-4 rounded-xl text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 transition-all active:scale-95">
+                        Confirmar
+                    </button>
+                </div>
+
+                <button type="button" onClick={onClose} className="absolute top-3 right-3 p-1 rounded-full text-slate-400 hover:bg-white hover:text-slate-600 transition-colors">
+                    <X size={18} />
+                </button>
+            </form>
+        </div>,
+        document.body
+    );
+}
+
 export default function ProductList() {
     const {
         products,
@@ -77,6 +202,7 @@ export default function ProductList() {
         handleMassUpdateStatus, // NEW
         handleMassGenerateSKU, // NEW
         handleMassDelete, // NEW
+        handleRegularizeZeroPriceSold,
         isMassActing // NEW
     } = useProductList();
 
@@ -84,6 +210,7 @@ export default function ProductList() {
     const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
     const [isMassDeleting, setIsMassDeleting] = useState(false);
     const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+    const [isMassSoldModalOpen, setIsMassSoldModalOpen] = useState(false);
 
     const executeDelete = async () => {
         if (isMassDeleting && selectedProductIds.length > 0) {
@@ -149,11 +276,32 @@ export default function ProductList() {
     return (
         <div className="max-w-md mx-auto p-4 mb-24 cursor-default min-h-[75vh]">
 
-            <div className="flex justify-between items-center mb-4">
+            <div className="flex justify-between items-center gap-2 mb-4">
                 <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
                     <Package size={20} className="text-slate-500" />
                     Inventario
                 </h2>
+                <div className="flex items-center gap-1.5">
+                    {statusFilter === 'SOLD' && (
+                        <button
+                            onClick={handleRegularizeZeroPriceSold}
+                            disabled={isMassActing}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold transition-colors disabled:opacity-50"
+                            title="Asignar costo total a los vendidos sin precio"
+                        >
+                            <Wrench size={13} />
+                            Regularizar RD$0
+                        </button>
+                    )}
+                    <Link
+                        href="/catalogo/conteo"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-colors"
+                        title="Abrir lista visual con fotos y variantes para compartir"
+                    >
+                        <ClipboardList size={13} />
+                        Lista Compañero
+                    </Link>
+                </div>
             </div>
 
             <InventoryFilterBar
@@ -248,7 +396,7 @@ export default function ProductList() {
                     </button>
 
                     <button
-                        onClick={() => { handleMassUpdateStatus(selectedProductIds, 'SOLD'); setSelectedProductIds([]); }}
+                        onClick={() => setIsMassSoldModalOpen(true)}
                         disabled={isMassActing}
                         className={`p-1.5 sm:p-2 rounded-xl transition-colors flex flex-col items-center gap-1 flex-1 md:min-w-[60px] ${isMassActing ? 'opacity-50 cursor-not-allowed text-slate-500' : 'hover:bg-slate-800 text-slate-300'}`}
                         title="Marcar Vendidos"
@@ -290,6 +438,16 @@ export default function ProductList() {
                 isOpen={!!deletingId}
                 onClose={() => { setDeletingId(null); setIsMassDeleting(false); }}
                 onConfirm={executeDelete}
+            />
+
+            <MassSoldModal
+                isOpen={isMassSoldModalOpen}
+                count={selectedProductIds.length}
+                onClose={() => setIsMassSoldModalOpen(false)}
+                onConfirm={async (options) => {
+                    await handleMassUpdateStatus(selectedProductIds, 'SOLD', options);
+                    setSelectedProductIds([]);
+                }}
             />
 
             <CreateOrderModal 

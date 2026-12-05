@@ -1,7 +1,7 @@
 import React from 'react';
 import { getPublicUrl } from '../../utils/imageUrl';
 
-interface SmartImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
+interface SmartImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> {
     src?: string | null;
     alt?: string;
     fallbackSrc?: string;

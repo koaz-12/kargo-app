@@ -130,7 +130,7 @@ export default function InventoryAuditPage() {
                                 <h3 className="text-xs font-black text-amber-800 uppercase tracking-widest flex items-center gap-2 mb-3">
                                     <AlertTriangle size={16} /> Sobrantes ({extraSkus.length})
                                 </h3>
-                                <p className="text-xs text-amber-700/80 mb-3 leading-relaxed">Estos códigos fueron escaneados pero no figuran como "En Stock". Puede que ya se hayan vendido o no estén registrados.</p>
+                                <p className="text-xs text-amber-700/80 mb-3 leading-relaxed">Estos códigos fueron escaneados pero no figuran como &quot;En Stock&quot;. Puede que ya se hayan vendido o no estén registrados.</p>
                                 <div className="flex flex-wrap gap-2">
                                     {extraSkus.map(sku => (
                                         <span key={sku} className="bg-white text-amber-700 px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm">{sku}</span>

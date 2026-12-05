@@ -177,7 +177,7 @@ export default function FinancialDefaults({ platforms }: FinancialDefaultsProps)
                         <DollarSign size={16} className="text-slate-400" />
                         Descuento Courier (Predeterminado)
                     </p>
-                    <p className="text-xs text-slate-400 mb-3">Se aplicará con el botón mágico en "Pago Courier".</p>
+                    <p className="text-xs text-slate-400 mb-3">Se aplicará con el botón mágico en &quot;Pago Courier&quot;.</p>
                     <div className="relative">
                         <span className="absolute left-3 top-2 text-slate-400 font-bold text-xs">%</span>
                         <input

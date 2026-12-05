@@ -165,7 +165,7 @@ export default function ProductSelector({ values = [], onChange, disabled }: Pro
                                         </div>
                                         <div>
                                             <p className="text-xs font-bold text-slate-700">
-                                                Añadir "{searchTerm.trim()}"
+                                                Añadir &quot;{searchTerm.trim()}&quot;
                                             </p>
                                             <p className="text-[10px] text-slate-500">
                                                 Texto libre (sin vincular)
@@ -181,7 +181,7 @@ export default function ProductSelector({ values = [], onChange, disabled }: Pro
                                         const key = product.sku || product.name;
                                         const isSelected = values.includes(key);
                                         const hasImage = (product.images && product.images.length > 0) || product.image_url;
-                                        const imageSrc = product.images && product.images.length > 0 ? product.images[0].storage_path : product.image_url;
+                                        const imageSrc = product.images && product.images.length > 0 ? (typeof product.images[0] === 'string' ? product.images[0] : (product.images[0] as any).storage_path) : product.image_url;
 
                                         return (
                                             <button

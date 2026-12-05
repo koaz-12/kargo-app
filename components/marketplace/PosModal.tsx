@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X, DollarSign, Truck, ShoppingBag, Loader2 } from 'lucide-react';
 import { useSales } from '../../hooks/useSales';
 import { toast } from 'sonner';
@@ -9,13 +9,22 @@ interface PosModalProps {
     onClose: () => void;
     skus: string[];
     title: string;
+    suggestedPrice?: number;
 }
 
-export default function PosModal({ isOpen, onClose, skus, title }: PosModalProps) {
-    const [salePrice, setSalePrice] = useState('');
+export default function PosModal({ isOpen, onClose, skus, title, suggestedPrice }: PosModalProps) {
+    const [salePrice, setSalePrice] = useState(suggestedPrice && suggestedPrice > 0 ? suggestedPrice.toString() : '');
     const [shippingCost, setShippingCost] = useState('');
     const { createSale, isProcessing } = useSales();
     const queryClient = useQueryClient();
+
+    // Update salePrice if suggestedPrice changes or modal opens
+    useEffect(() => {
+        if (isOpen) {
+            setSalePrice(suggestedPrice && suggestedPrice > 0 ? suggestedPrice.toString() : '');
+            setShippingCost('');
+        }
+    }, [isOpen, suggestedPrice]);
 
     if (!isOpen) return null;
 

@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Settings, Package, Search, Calculator, Coins } from 'lucide-react';
+import Link from 'next/link';
+import { Settings, Package, Search, Calculator, Coins, Store } from 'lucide-react';
 import { ShipmentTracker } from './modals/ShipmentTracker';
 import { PointsCalculator } from './modals/PointsCalculator';
 import { CoinsCalculator } from './modals/CoinsCalculator';
@@ -37,11 +38,29 @@ export const UtilitiesMenu = () => {
                             onClick={() => setIsOpen(false)}
                         />
                         <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
-                            <div className="p-2 bg-slate-50 border-b border-slate-200">
-                                <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wide px-2">Utilidades</h3>
+                            <div className="p-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                                <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wide px-2">Utilidades y Atajos</h3>
                             </div>
 
                             <div className="py-1">
+                                {/* Shortcut to Marketplace FB */}
+                                <Link
+                                    href="/marketplace"
+                                    onClick={() => setIsOpen(false)}
+                                    className={`w-full px-4 py-3 transition-colors flex items-center gap-3 text-left border-b border-slate-100 ${pathname === '/marketplace' ? 'bg-blue-50/80 text-blue-700 font-bold' : 'hover:bg-blue-50/50'}`}
+                                >
+                                    <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600 shrink-0">
+                                        <Store size={18} />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-1">
+                                            <p className="text-sm font-bold text-slate-800 truncate">Marketplace FB</p>
+                                            <span className="text-[9px] font-extrabold bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-md shrink-0">Plantillas</span>
+                                        </div>
+                                        <p className="text-xs text-slate-500 truncate">Copys y ventas rápidas</p>
+                                    </div>
+                                </Link>
+
                                 <button
                                     onClick={() => {
                                         setShowShipmentTracker(true);

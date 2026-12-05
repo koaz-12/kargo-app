@@ -221,7 +221,7 @@ export const useProductForm = (editingId: string | null) => {
                     await supabase.from('product_images').delete().eq('product_id', editingId);
                 }
 
-                const imgs = formState.images.map((img: string, idx: number) => ({
+                const imgs = formState.images.map((img: any, idx: number) => ({
                     product_id: targetId,
                     storage_path: typeof img === 'string' ? img : img.storage_path,
                     display_order: idx
@@ -323,7 +323,7 @@ export const useProductForm = (editingId: string | null) => {
                     
                     // Images
                     if (item.images && item.images.length > 0) {
-                        const imgs = item.images.map((img: string, idx: number) => ({
+                        const imgs = item.images.map((img: any, idx: number) => ({
                             product_id: targetId,
                             storage_path: typeof img === 'string' ? img : img.storage_path,
                             display_order: idx

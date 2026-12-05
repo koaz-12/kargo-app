@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { MarketplaceListing } from '../../types';
-import { Sparkles, X, Copy, Check, Info } from 'lucide-react';
+import { Sparkles, X, Copy, Check, Info, Loader2, Wand2, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import ImageUploader from '../products/ImageUploader';
 import ProductSelector from '../ui/ProductSelector';
+import { getPublicUrl } from '../../utils/imageUrl';
 
 interface BatchImportModalProps {
     onClose: () => void;
@@ -16,6 +17,8 @@ export default function BatchImportModal({ onClose, onSave }: BatchImportModalPr
     const [previewListings, setPreviewListings] = useState<any[]>([]);
     const [isSaving, setIsSaving] = useState(false);
     const [copiedPrompt, setCopiedPrompt] = useState(false);
+    const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+    const [showManualPrompt, setShowManualPrompt] = useState(false);
     
     // New states for the workflow
     const [batchType, setBatchType] = useState<'variations' | 'different_products'>('variations');
@@ -27,6 +30,44 @@ export default function BatchImportModal({ onClose, onSave }: BatchImportModalPr
     const promptText = batchType === 'variations' 
         ? `Actúa como Copywriter Experto en Ventas para FB Marketplace. \nGenera 3 variaciones de plantillas de ventas (oferta, beneficios, directa) para este producto: ${productPlaceholder}.\n\nSigue estas reglas para cada variación:\n1. Título SEO atractivo.\n2. Descripción con viñetas (✅) beneficios y emojis.\n3. Llamado a la acción y estado del producto.\n4. Genera EXACTAMENTE 20 etiquetas (tags) optimizadas para búsqueda.\n\nDevuelve el resultado ESTRICTAMENTE en formato JSON, usando esta estructura exacta (un array de objetos):\n[\n  {\n    "title": "Smartwatch Serie 8 [Título Atractivo]",\n    "price": 1500,\n    "description": "🔥 ¡OFERTA!\\n\\n✅ Beneficio 1...\\n\\n💬 ¡Escríbeme!",\n    "tags": ["smartwatch", "reloj", "oferta", "tecnologia", "barato", ...] // ¡Asegura 20 tags!\n  }\n]\nNO añadas texto adicional fuera del JSON.`
         : `Actúa como Copywriter Experto en Ventas para FB Marketplace. \nGenera una plantilla de venta independiente y optimizada para CADA UNO de los siguientes productos:\n${productPlaceholder}\n\nSigue estas reglas para cada producto:\n1. Título SEO atractivo.\n2. Descripción con viñetas (✅) beneficios y emojis.\n3. Llamado a la acción y estado del producto.\n4. Genera EXACTAMENTE 20 etiquetas (tags) optimizadas para búsqueda.\n\nDevuelve el resultado ESTRICTAMENTE en formato JSON, usando esta estructura exacta (un array de objetos, uno por producto):\n[\n  {\n    "title": "Nombre del Producto 1 [Título Atractivo]",\n    "price": 1500,\n    "description": "🔥 ¡OFERTA!\\n\\n✅ Beneficio 1...\\n\\n💬 ¡Escríbeme!",\n    "tags": ["producto1", "oferta", "tecnologia", "barato", ...] // ¡Asegura 20 tags!\n  }\n]\nNO añadas texto adicional fuera del JSON.`;
+
+    const handleDirectAiBatchGenerate = async () => {
+        if (!productName.trim()) {
+            return toast.error(batchType === 'variations' ? "Escribe el nombre del producto primero." : "Escribe los nombres de los productos.");
+        }
+
+        setIsGeneratingAi(true);
+        try {
+            const res = await fetch('/api/ai/marketplace', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    productName: productName.trim(),
+                    mode: batchType === 'variations' ? 'variations' : 'batch'
+                })
+            });
+
+            const json = await res.json();
+            if (!res.ok || !json.success) {
+                throw new Error(json.error || "Error al generar contenido con Gemini AI");
+            }
+
+            const parsed = json.data;
+            if (!Array.isArray(parsed)) throw new Error("La respuesta no tiene formato de lista");
+
+            const listingsWithImages = parsed.map((p: any) => ({
+                ...p,
+                image_urls: [] 
+            }));
+            setPreviewListings(listingsWithImages);
+            toast.success(`¡${parsed.length} plantillas generadas automáticamente! ✨`);
+        } catch (err: any) {
+            console.error(err);
+            toast.error(err.message || "Error al conectar con Gemini AI");
+        } finally {
+            setIsGeneratingAi(false);
+        }
+    };
 
     const handleCopyPrompt = async () => {
         await navigator.clipboard.writeText(promptText);
@@ -168,73 +209,111 @@ export default function BatchImportModal({ onClose, onSave }: BatchImportModalPr
                         </div>
                     </div>
 
-                    {/* Step 1: Prompt */}
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                        <h4 className="font-bold text-slate-800 text-sm mb-2 flex items-center gap-2">
-                            <span className="bg-indigo-100 text-indigo-700 w-5 h-5 flex items-center justify-center rounded-full text-xs">1</span> 
-                            Instruye a la Inteligencia Artificial
-                        </h4>
-                        <p className="text-xs text-slate-500 mb-3">Copia el siguiente mensaje y pégalo en Gemini o ChatGPT.</p>
+                    {/* Direct AI Generation Box */}
+                    <div className="bg-gradient-to-br from-indigo-50/90 via-purple-50/70 to-blue-50/50 border border-indigo-100/90 rounded-2xl p-4 shadow-sm">
+                        <div className="flex items-center justify-between mb-2">
+                            <h4 className="font-black text-indigo-900 text-sm flex items-center gap-2">
+                                <Sparkles size={18} className="text-indigo-600 animate-pulse" /> Generación Automática con Gemini
+                            </h4>
+                            <span className="text-[10px] font-extrabold bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">1 Clic</span>
+                        </div>
+                        <p className="text-xs text-slate-600 mb-3 leading-relaxed">
+                            {batchType === 'variations'
+                                ? 'Genera 3 variaciones persuasivas (oferta, beneficios, directa) optimizadas para SEO y con 20 etiquetas automáticamente.'
+                                : 'Genera fichas completas independientes para cada producto de tu lista.'}
+                        </p>
+                        
                         <button 
                             type="button"
-                            onClick={handleCopyPrompt}
-                            className="w-full bg-white border border-slate-300 text-slate-700 rounded-lg p-2.5 text-xs font-bold flex justify-center items-center gap-2 hover:bg-slate-100 transition-colors shadow-sm"
+                            onClick={handleDirectAiBatchGenerate}
+                            disabled={isGeneratingAi}
+                            className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 text-white font-black py-3.5 px-4 rounded-xl text-xs shadow-md shadow-indigo-200 transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
                         >
-                            {copiedPrompt ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />} 
-                            {copiedPrompt ? 'Copiado al portapapeles' : 'Copiar "Mega Prompt"'}
+                            {isGeneratingAi ? (
+                                <>
+                                    <Loader2 size={16} className="animate-spin" /> Generando con Inteligencia Artificial...
+                                </>
+                            ) : (
+                                <>
+                                    <Wand2 size={16} />
+                                    {batchType === 'variations' ? '✨ Generar 3 Variantes con IA' : '✨ Generar Plantillas con IA'}
+                                </>
+                            )}
                         </button>
+
+                        {/* Collapsible Manual Mode */}
+                        <div className="mt-3 pt-2 border-t border-indigo-100/50">
+                            <button
+                                type="button"
+                                onClick={() => setShowManualPrompt(!showManualPrompt)}
+                                className="text-[11px] text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1"
+                            >
+                                <ChevronDown size={12} className={`transition-transform ${showManualPrompt ? 'rotate-180' : ''}`} />
+                                {showManualPrompt ? 'Ocultar modo manual' : '¿Prefieres copiar el prompt y pegar JSON a mano?'}
+                            </button>
+
+                            {showManualPrompt && (
+                                <div className="mt-3 space-y-3 p-3 bg-white rounded-xl border border-indigo-100 animate-in fade-in">
+                                    <div>
+                                        <p className="text-xs text-slate-500 mb-2">1. Copia el prompt y pégalo en Gemini:</p>
+                                        <button 
+                                            type="button"
+                                            onClick={handleCopyPrompt}
+                                            className="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg p-2.5 text-xs font-bold flex justify-center items-center gap-2 hover:bg-slate-100 transition-colors"
+                                        >
+                                            {copiedPrompt ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />} 
+                                            {copiedPrompt ? 'Copiado al portapapeles' : 'Copiar "Mega Prompt"'}
+                                        </button>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs text-slate-500 mb-2">2. Pega la respuesta JSON aquí:</p>
+                                        <textarea
+                                            value={jsonText}
+                                            onChange={(e) => setJsonText(e.target.value)}
+                                            placeholder='[ { "title": "...", "price": 1500, "description": "...", "tags": [...] } ]'
+                                            className="w-full h-24 border border-slate-300 rounded-lg p-2.5 text-xs font-mono outline-none focus:border-indigo-500 mb-2 bg-slate-50"
+                                        />
+                                        <button 
+                                            type="button"
+                                            onClick={handleParseJson}
+                                            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-lg text-xs transition-colors flex items-center justify-center gap-2"
+                                        >
+                                            <Sparkles size={14} /> Procesar Datos Pegados
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     </div>
 
-                    {/* Step 2: Shared Images */}
+                    {/* Shared Images Upload */}
                     <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
                         <h4 className="font-bold text-slate-800 text-sm mb-2 flex items-center gap-2">
-                            <span className="bg-indigo-100 text-indigo-700 w-5 h-5 flex items-center justify-center rounded-full text-xs">2</span> 
-                            Sube las Imágenes (Banco Compartido)
+                            <span className="bg-indigo-100 text-indigo-700 w-5 h-5 flex items-center justify-center rounded-full text-xs">📷</span> 
+                            Imágenes de las Publicaciones
                         </h4>
-                        <p className="text-xs text-slate-500 mb-3">Sube aquí las imágenes que se usarán en las publicaciones por defecto.</p>
+                        <p className="text-xs text-slate-500 mb-3">Sube las fotos que se asignarán a estas publicaciones.</p>
                         <ImageUploader
                             images={imageUrls}
-                            onChange={setImageUrls}
-                            maxImages={10}
+                            setImages={setImageUrls}
+                            productId="marketplace_batch"
                         />
                     </div>
 
-                    {/* Step 3: Paste JSON */}
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                        <h4 className="font-bold text-slate-800 text-sm mb-2 flex items-center gap-2">
-                            <span className="bg-indigo-100 text-indigo-700 w-5 h-5 flex items-center justify-center rounded-full text-xs">3</span> 
-                            Pega la respuesta de la IA
-                        </h4>
-                        <textarea
-                            value={jsonText}
-                            onChange={(e) => setJsonText(e.target.value)}
-                            placeholder='[ { "title": "...", "description": "..." } ]'
-                            className="w-full h-32 border border-slate-300 rounded-lg p-3 text-xs font-mono outline-none focus:border-indigo-500 mb-3"
-                        />
-                        <button 
-                            type="button"
-                            onClick={handleParseJson}
-                            className="w-full bg-indigo-600 text-white rounded-lg p-2.5 text-xs font-bold hover:bg-indigo-700 transition-colors"
-                        >
-                            Leer y Generar Plantillas
-                        </button>
-                    </div>
-
-                    {/* Step 4: Preview */}
+                    {/* Step 4: Preview & Save */}
                     {previewListings.length > 0 && (
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                            <h4 className="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
-                                <span className="bg-indigo-100 text-indigo-700 w-5 h-5 flex items-center justify-center rounded-full text-xs">4</span> 
-                                Revisa y Guarda
+                        <div className="bg-indigo-50/50 border border-indigo-100 rounded-xl p-4 animate-in fade-in">
+                            <h4 className="font-bold text-indigo-900 text-sm mb-3">
+                                4. Vista Previa ({previewListings.length} Plantillas Listas)
                             </h4>
                             <div className="space-y-3 max-h-60 overflow-y-auto pr-2 mb-4">
                                 {previewListings.map((listing, i) => (
                                     <div key={i} className="bg-white border border-slate-200 p-3 rounded-lg flex gap-3 shadow-sm">
                                         <div className="w-16 h-16 shrink-0 bg-slate-100 rounded-lg flex items-center justify-center overflow-hidden border border-slate-200 relative group cursor-pointer">
                                             {listing.image_urls && listing.image_urls.length > 0 ? (
-                                                <img src={listing.image_urls[0]} alt="Miniatura personalizada" className="w-full h-full object-cover" />
+                                                <img src={getPublicUrl(listing.image_urls[0])} alt="Miniatura personalizada" className="w-full h-full object-cover" />
                                             ) : imageUrls.length > 0 ? (
-                                                <img src={imageUrls[0]} alt="Miniatura" className="w-full h-full object-cover" />
+                                                <img src={getPublicUrl(imageUrls[0])} alt="Miniatura" className="w-full h-full object-cover" />
                                             ) : (
                                                 <span className="text-[10px] text-slate-400">Sin img</span>
                                             )}
