@@ -210,7 +210,7 @@ function enviarWA(){window.open('https://wa.me/?text='+encodeURIComponent(resume
     );
 
     return (
-        <main className="min-h-screen bg-slate-50 pb-28 max-w-md mx-auto">
+        <main className="min-h-screen bg-slate-50 pb-24 max-w-md mx-auto">
             <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xl border-b border-slate-200 px-4 pt-4 pb-3">
                 <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2.5">
@@ -365,7 +365,7 @@ function enviarWA(){window.open('https://wa.me/?text='+encodeURIComponent(resume
                 )}
             </div>
 
-            <div className="fixed bottom-16 md:bottom-4 left-0 right-0 max-w-md mx-auto px-4 z-30 print:hidden">
+            <div className="fixed bottom-3 left-0 right-0 max-w-md mx-auto px-4 z-30 print:hidden">
                 <div className="bg-slate-900 text-white rounded-2xl p-2.5 shadow-2xl flex items-center justify-between gap-2 border border-slate-700">
                     <div className="pl-2">
                         <span className="text-[10px] text-slate-400 font-bold uppercase block">Contados</span>

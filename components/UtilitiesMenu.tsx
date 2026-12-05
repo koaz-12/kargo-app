@@ -16,7 +16,7 @@ export const UtilitiesMenu = () => {
     const pathname = usePathname();
 
     // Hide on specific pages
-    if (pathname === '/login' || pathname === '/calculator') return null;
+    if (pathname === '/login' || pathname === '/calculator' || pathname?.startsWith('/catalogo')) return null;
 
     return (
         <>
