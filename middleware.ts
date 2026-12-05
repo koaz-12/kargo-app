@@ -59,7 +59,12 @@ export async function middleware(request: NextRequest) {
 
   // Guard protected routes
   // Protect ALL routes except login/signup
-  if (!user && !request.nextUrl.pathname.startsWith('/login') && !request.nextUrl.pathname.startsWith('/auth')) {
+  if (
+    !user &&
+    !request.nextUrl.pathname.startsWith('/login') &&
+    !request.nextUrl.pathname.startsWith('/auth') &&
+    !request.nextUrl.pathname.startsWith('/catalogo')
+  ) {
     return NextResponse.redirect(new URL('/login', request.url))
   }
 

@@ -7,7 +7,7 @@ import { LayoutDashboard, BarChart3, PlusCircle, Package, Settings } from 'lucid
 export default function BottomNav() {
     const pathname = usePathname();
 
-    if (pathname === '/login' || pathname === '/catalogo') return null;
+    if (pathname === '/login' || pathname?.startsWith('/catalogo')) return null;
 
     const isActive = (path: string) => pathname === path;
 
