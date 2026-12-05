@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Settings, Package, Search, Calculator, Coins, Store } from 'lucide-react';
+import { Settings, Package, Search, Calculator, Coins, Store, TrendingDown } from 'lucide-react';
 import { ShipmentTracker } from './modals/ShipmentTracker';
 import { PointsCalculator } from './modals/PointsCalculator';
 import { CoinsCalculator } from './modals/CoinsCalculator';
@@ -43,6 +43,24 @@ export const UtilitiesMenu = () => {
                             </div>
 
                             <div className="py-1">
+                                {/* Shortcut to Amazon Price Tracker */}
+                                <Link
+                                    href="/tracker"
+                                    onClick={() => setIsOpen(false)}
+                                    className={`w-full px-4 py-3 transition-colors flex items-center gap-3 text-left border-b border-slate-100 ${pathname === '/tracker' ? 'bg-amber-50/80 text-amber-700 font-bold' : 'hover:bg-amber-50/50'}`}
+                                >
+                                    <div className="w-8 h-8 bg-amber-100 rounded-lg flex items-center justify-center text-amber-600 shrink-0">
+                                        <TrendingDown size={18} />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-1">
+                                            <p className="text-sm font-bold text-slate-800 truncate">Tracker Amazon</p>
+                                            <span className="text-[9px] font-extrabold bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-md shrink-0">Precios</span>
+                                        </div>
+                                        <p className="text-xs text-slate-500 truncate">Seguimiento + Keepa</p>
+                                    </div>
+                                </Link>
+
                                 {/* Shortcut to Marketplace FB */}
                                 <Link
                                     href="/marketplace"
